@@ -10,7 +10,6 @@ android {
 
     defaultConfig {
         minSdk = Version.minSdk
-        version = Version.versionName
     }
     buildTypes {
         release {

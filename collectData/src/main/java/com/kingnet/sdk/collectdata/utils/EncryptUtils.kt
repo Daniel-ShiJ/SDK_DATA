@@ -15,10 +15,11 @@ object EncryptUtils {
     /**
      * 头文件授权
      */
-    fun getAuthorizationString(source: String): String {
+    @JvmOverloads
+    fun getAuthorizationString(source: String, topic: String = DataMetaUtils.getTopic()): String {
         return with(DataMetaUtils) {
             //http 头的 Version 字段，现在只支持 2，其他的不支持
-            (getToken() + getTopic() + 2 + getToken() + source).md5()//日志收集简介：https://kingnet.feishu.cn/wiki/DonAw3Y3FifgZJkKYIXcCZQyneb?from=from_copylink
+            (getToken() + topic + 2 + getToken() + source).md5()
         }
     }
 

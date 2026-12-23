@@ -32,8 +32,9 @@ object KingNetSDK {
 
     /**
      * 上传事件
+     * @param params 宿主事件属性，支持 JSON 字符串、数字、布尔值、对象、数组和 null。
      */
-    fun popEvent(userId: String, eventName: String, params: Map<String, String> = emptyMap()) {
+    fun popEvent(userId: String, eventName: String, params: Map<String, Any?> = emptyMap()) {
         HttpRequest.request {
             PopEvent.popEvent(userId, eventName, params, this)
         }

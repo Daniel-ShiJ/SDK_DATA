@@ -50,8 +50,6 @@ object PopEvent {
             putOpt("_model", Build.MODEL)
             //手机品牌
             putOpt("_brand",Build.BRAND)
-            //手机网络类型
-            putOpt("_nettype",PhoneUtils.getNetWorkType(this))
 //            //分辨率
             putOpt("_res",PhoneUtils.getRes(this))
 //            //系统版本号
@@ -75,30 +73,36 @@ object PopEvent {
      */
     suspend fun popEvent(
         userId: String,
-        eventName: String, params: Map<String, String>, coroutineScope: CoroutineScope
+        eventName: String, params: Map<String, Any?>, coroutineScope: CoroutineScope
     ) {
         mutex.withLock {// 用于获取锁。确保一次只有一个协程可以在任何给定时间执行临界区的代码。尝试获取锁的其他协程将被挂起，直到锁变为可用为止。
             /*****************************临界区*****************************/
             // 在这里访问共享资源
-            val encryptStr =
-                compressPostData(buildCollectDataBean(userId, eventName, params).selfToJson())//最终传输的内容
+            val topic = DataMetaUtils.getTopic()
+            val event = buildCollectDataBean(userId, eventName, params, topic)
+            // 请求创建前固定请求体和签名，OkHttp 重试时复用该请求。
+            val encryptedData = compressPostData(event.selfToJson())
+            val requestBody = encryptedData.toRequestBody("text/plain".toMediaTypeOrNull())
+            val authorization = EncryptUtils.getAuthorizationString(encryptedData, topic)
             ApiWrap.getService(coroutineScope, IPopService::class.java, CollectDataConfig.baseUrl)
-                .upload(
-                    encryptStr.toRequestBody("text/plain".toMediaTypeOrNull()),//post raw发出
-                    EncryptUtils.getAuthorizationString(encryptStr)
-                )
+                .upload(requestBody, authorization, topic = topic)
             /*****************************临界区*****************************/
         }
     }
 
     /**
-     * 参数何必并转化为string
+     * 将宿主事件属性合并到本次事件的公共属性副本。
      */
-    private fun buildCollectDataBean(userId:String,eventName:String,params:Map<String,String>):CollectDataBean{
-        val properJson = commonParams
+    private fun buildCollectDataBean(
+        userId: String,
+        eventName: String,
+        params: Map<String, Any?>,
+        topic: String
+    ): CollectDataBean {
+        val properties = JSONObject(commonParams, commonParams.keys().asSequence().toList().toTypedArray())
         LogUtils.e("公共参数：${commonParams}")
-        params.forEach { (k, v) ->
-            properJson.putOpt(k,v)
+        params.forEach { (key, value) ->
+            properties.putOpt(key, JSONObject.wrap(value))
         }
         return CollectDataBean(
             userId,
@@ -106,7 +110,8 @@ object PopEvent {
             PhoneUtils.getDeviceId(CollectDataConfig.mContext!!),
             eventName,
             "${System.currentTimeMillis()}",
-            properJson
+            properties,
+            topic
         )
     }
 
