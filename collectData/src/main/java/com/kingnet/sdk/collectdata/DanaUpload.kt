@@ -2,6 +2,10 @@ package com.kingnet.sdk.collectdata
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.kingnet.sdk.common.SDKConfig
+import com.kingnet.sdk.common.utils.LogUtils
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.google.gson.JsonParseException
 import com.google.gson.Strictness
 import okhttp3.MediaType.Companion.toMediaType
@@ -45,8 +49,14 @@ internal class DanaUpload(
         encryptedData: String,
         authorization: String,
         topic: String,
-        contentType: String
+        contentType: String,
+        eventName: String = ""
     ): EventResponse {
+        if (SDKConfig.isDebug) {
+            val url = baseUrl.toHttpUrl().newBuilder()
+                .username("").password("").encodedPath("/dana").query(null).fragment(null).build()
+            LogUtils.d("event=$eventName requestUrl=$url")
+        }
         val service = services.computeIfAbsent(baseUrl) { url ->
             Retrofit.Builder().baseUrl(url).client(client).build().create(IPopService::class.java)
         }
@@ -71,13 +81,19 @@ internal class DanaUpload(
         } catch (error: IOException) {
             return EventResponse(response.code(), null, error.message, error)
         }
-        val json = try {
-            gson.fromJson(payload, JsonElement::class.java)?.takeIf { it.isJsonObject }?.asJsonObject
-        } catch (_: JsonParseException) {
+        val receipt = try {
+            gson.fromJson(payload, JsonElement::class.java)
+        } catch (error: JsonParseException) {
+            LogUtils.debugException("event=$eventName invalid Dana response", error)
             null
         }
-        val code = json?.get("code")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
-            ?.asString?.toIntOrNull()
+        val json = receipt?.takeIf { it.isJsonObject }?.asJsonObject
+        val codeValue = if (json == null) receipt else json.get("code")
+        val code = codeValue?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.toIntOrNull()
+        if (SDKConfig.isDebug) {
+            val safeBody = safeResponseBody(payload, receipt, json, codeValue, code)
+            LogUtils.d("event=$eventName httpCode=${response.code()} responseBody=$safeBody code=$code")
+        }
         val message = sequenceOf("message", "msg")
             .mapNotNull { json?.get(it)?.takeIf { value ->
                 value.isJsonPrimitive && value.asJsonPrimitive.isString
@@ -94,4 +110,33 @@ internal class DanaUpload(
             }
         )
     }
+}
+
+/** Only business codes are safe to copy verbatim. Free-form response data may contain credentials. */
+internal fun safeResponseBody(
+    payload: String,
+    receipt: JsonElement?,
+    json: JsonObject?,
+    codeValue: JsonElement?,
+    code: Int?
+): String {
+    if (payload.isBlank()) return "<empty>"
+    if (json == null) {
+        if (receipt?.isJsonPrimitive == true && code != null) {
+            return if (receipt.asJsonPrimitive.isString) "\"$code\"" else code.toString()
+        }
+        return "<redacted ${payload.length} chars>"
+    }
+    val sanitized = JsonObject()
+    for (key in listOf("code", "message", "msg")) {
+        if (!json.has(key)) continue
+        if (key == "code" && code != null) {
+            if (codeValue?.asJsonPrimitive?.isString == true) sanitized.addProperty(key, code.toString())
+            else sanitized.addProperty(key, code)
+        } else {
+            sanitized.addProperty(key, "[redacted]")
+        }
+    }
+    if (json.size() > sanitized.size()) sanitized.addProperty("_other", "[redacted]")
+    return sanitized.toString()
 }

@@ -3,7 +3,7 @@ package com.kingnet.sdk.collectdata.bean
 import com.kingnet.sdk.collectdata.CollectDataConfig
 import com.kingnet.sdk.collectdata.utils.DataMetaUtils
 import com.kingnet.sdk.common.extensions.md5
-import com.kingnet.sdk.common.extensions.toJson
+import com.kingnet.sdk.collectdata.readDeviceAttribute
 import com.kingnet.sdk.common.utils.LogUtils
 import com.kingnet.sdk.common.utils.PhoneUtils
 import org.json.JSONArray
@@ -36,15 +36,15 @@ data class CollectDataBean @JvmOverloads constructor(
                 putOpt("event", event)
                 putOpt("eventid", eventid)
                 //手机网络类型
-                putOpt("_nettype", CollectDataConfig.mContext?.let(PhoneUtils::getNetWorkType))
+                put("_nettype", readDeviceAttribute("_nettype") {
+                    CollectDataConfig.mContext?.let(PhoneUtils::getNetWorkType).orEmpty()
+                })
                 putOpt("properties",properties)
             }
             jsonArray.put(jsonObject)
-            LogUtils.e("jsonArray：${jsonArray.toJson()}")
             return jsonArray.toString()
         }catch (e:Exception){
-            LogUtils.e("CollectDataBean Exception -> ${e.message}")
-            e.printStackTrace()
+            LogUtils.debugException("Event serialization failed", e)
             return ""
         }
     }

@@ -25,8 +25,11 @@ internal class EventReporter(
             LogUtils.d("event=$eventName startedAt=$startedAt")
             val result = if (initialized) {
                 try {
-                    upload(userId, eventName, properties.getOrThrow()).toReportResult()
+                    val response = upload(userId, eventName, properties.getOrThrow())
+                    response.readError?.let { LogUtils.debugException("event=$eventName response read failed", it) }
+                    response.toReportResult()
                 } catch (error: Throwable) {
+                    LogUtils.debugException("event=$eventName report failed", error)
                     error.toReportFailure()
                 }
             } else {
@@ -36,7 +39,7 @@ internal class EventReporter(
             try {
                 callback?.invoke(result)
             } catch (error: Throwable) {
-                LogUtils.e(msg = "event=$eventName callback threw", throwable = error)
+                LogUtils.debugException("event=$eventName callback threw", error)
             } finally {
                 LogUtils.d(
                     "event=$eventName elapsedMs=$elapsedMs httpCode=${result.httpCode} " +

@@ -1,7 +1,6 @@
 package com.kingnet.sdk.collectdata.utils
 
 import com.kingnet.sdk.collectdata.CollectDataConfig
-import com.kingnet.sdk.common.utils.LogUtils
 import com.kingnet.sdk.common.utils.MetaUtils
 import com.kingnet.sdk.common.utils.SpUtils
 
@@ -22,7 +21,6 @@ object DataMetaUtils {
     fun saveAppId() {
         CollectDataConfig.mContext?.apply {
 //            val appId = MetaUtils.getMetaValue(this, APP_ID_KEY)
-//            LogUtils.e("appId = $appId")
 //            if (appId.isBlank()) {
 //                throw IllegalStateException("cannot obtain meta APP_ID from AndroidManifest ")
 //            }
@@ -36,7 +34,6 @@ object DataMetaUtils {
     fun saveTopic() {
         CollectDataConfig.mContext?.apply {
             val topic = MetaUtils.getMetaValue(this, DATA_TOPIC_KEY)
-            LogUtils.e("topic = $topic")
             if (topic.isBlank()) {
                 throw IllegalStateException("cannot obtain meta data_topic from AndroidManifest ")
             }
@@ -50,7 +47,6 @@ object DataMetaUtils {
     fun saveToken() {
         CollectDataConfig.mContext?.apply {
             val token = MetaUtils.getMetaValue(this, DATA_TOKEN_KEY)
-            LogUtils.e("token = $token")
             if (token.isBlank()) {
                 throw IllegalStateException("cannot obtain meta data_token from AndroidManifest ")
             }
@@ -64,7 +60,6 @@ object DataMetaUtils {
     fun saveProject() {
         CollectDataConfig.mContext?.apply {
             val project = MetaUtils.getMetaValue(this, DATA_PROJECT_KEY)
-            LogUtils.e("project = $project")
             if (project.isBlank()) {
                 throw IllegalStateException("cannot obtain meta data_project from AndroidManifest ")
             }

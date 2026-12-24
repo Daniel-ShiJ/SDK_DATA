@@ -13,8 +13,8 @@ object Version {
     const val applicationId = "com.kingnet.sdk"
     const val minSdk = 24
     const val targetSdk = 33
-    val versionCode = 4
-    const val versionName = "1.0.7"
+    val versionCode = 5
+    const val versionName = "1.0.8"
 
     const val coreKtxVersion = "1.8.0"
     const val appCompatVersion = "1.6.1"

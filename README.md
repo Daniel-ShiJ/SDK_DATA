@@ -13,7 +13,7 @@ maven("https://jitpack.io") {
 在 App 模块的 `build.gradle.kts` 中添加依赖。
 
 ```kotlin
-implementation("com.github.Daniel-ShiJ.SDK_DATA:SDK_KY_Library:v1.0.7")
+implementation("com.github.Daniel-ShiJ.SDK_DATA:SDK_KY_Library:v1.0.8")
 ```
 
 ## 初始化与上报
@@ -55,7 +55,7 @@ fun popEvent(
 )
 ```
 
-`ReportResult` 包含 `isSuccess: Boolean`、`code: Int?`、`message: String?`、`httpCode: Int?` 和 `errorType: ReportErrorType?`。HTTP 2xx 且响应中的整数业务码为 `0` 时，上报成功。其余结果按原因区分为 `NETWORK`、`TIMEOUT`、`HTTP`、`BUSINESS`、`PARSE`、`NOT_INITIALIZED` 或 `UNKNOWN`。
+`ReportResult` 包含 `isSuccess: Boolean`、`code: Int?`、`message: String?`、`httpCode: Int?` 和 `errorType: ReportErrorType?`。HTTP 2xx 且Dana 返回的业务码为 `0` 时，上报成功。支持根级业务码 `0`、字符串 `"0"` 和对象中的 `code`。其余结果按原因区分为 `NETWORK`、`TIMEOUT`、`HTTP`、`BUSINESS`、`PARSE`、`NOT_INITIALIZED` 或 `UNKNOWN`。
 
 | 场景 | 示例结果 |
 | --- | --- |

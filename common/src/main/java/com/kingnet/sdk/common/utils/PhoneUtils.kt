@@ -1,8 +1,11 @@
 package com.kingnet.sdk.common.utils
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
@@ -53,7 +56,7 @@ object PhoneUtils {
                 val packageInfo = packageManager.getPackageInfo(context.packageName,0)
                 result = packageInfo.packageName
             }catch (e:Exception){
-                e.printStackTrace()
+                LogUtils.debugException("Package information unavailable", e)
             }
         }
         return result
@@ -69,7 +72,7 @@ object PhoneUtils {
                 val packageInfo = packageManager.getPackageInfo(context.packageName,0)
                 result = packageInfo.versionName
             }catch (e:Exception){
-                e.printStackTrace()
+                LogUtils.debugException("Package information unavailable", e)
             }
         }
         return result
@@ -99,55 +102,53 @@ object PhoneUtils {
      */
     @SuppressLint("MissingPermission")
     fun getNetWorkType(context: Context): String {
-        var result = ""
-        try {
-            context.apply {
-                var manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                manager?.apply {
-                    val networkInfo = getNetworkInfo(ConnectivityManager.TYPE_WIFI)
-                    if (networkInfo != null && networkInfo.isConnectedOrConnecting) {
-                        result = "wifi"
-                    }
-                }
-                val telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-                @SuppressLint("MissingPermission") val networkType = telephonyManager.networkType
-                when (networkType) {
-                    TelephonyManager.NETWORK_TYPE_GPRS,
-                    TelephonyManager.NETWORK_TYPE_EDGE,
-                    TelephonyManager.NETWORK_TYPE_CDMA,
-                    TelephonyManager.NETWORK_TYPE_1xRTT,
-                    TelephonyManager.NETWORK_TYPE_IDEN -> {
-                        result = "2G"
-                    }
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE)
+            != PackageManager.PERMISSION_GRANTED
+        ) return ""
 
-                    TelephonyManager.NETWORK_TYPE_UMTS,
-                    TelephonyManager.NETWORK_TYPE_EVDO_0,
-                    TelephonyManager.NETWORK_TYPE_EVDO_A,
-                    TelephonyManager.NETWORK_TYPE_HSDPA,
-                    TelephonyManager.NETWORK_TYPE_HSUPA,
-                    TelephonyManager.NETWORK_TYPE_HSPA,
-                    TelephonyManager.NETWORK_TYPE_EVDO_B,
-                    TelephonyManager.NETWORK_TYPE_EHRPD,
-                    TelephonyManager.NETWORK_TYPE_HSPAP -> {
-                        result = "3G"
-                    }
+        return try {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return ""
+            val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return ""
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi"
+            if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.N
+            ) return ""
 
-                    TelephonyManager.NETWORK_TYPE_LTE -> {
-                        result = "4G"
-                    }
-                }
+            val hasPhoneState = context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+            val hasBasicPhoneState = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.READ_BASIC_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!hasPhoneState && !hasBasicPhoneState) return ""
+            val telephony = context.getSystemService(TelephonyManager::class.java) ?: return ""
+            when (telephony.dataNetworkType) {
+                TelephonyManager.NETWORK_TYPE_GPRS,
+                TelephonyManager.NETWORK_TYPE_EDGE,
+                TelephonyManager.NETWORK_TYPE_CDMA,
+                TelephonyManager.NETWORK_TYPE_1xRTT,
+                TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
+                TelephonyManager.NETWORK_TYPE_UMTS,
+                TelephonyManager.NETWORK_TYPE_EVDO_0,
+                TelephonyManager.NETWORK_TYPE_EVDO_A,
+                TelephonyManager.NETWORK_TYPE_HSDPA,
+                TelephonyManager.NETWORK_TYPE_HSUPA,
+                TelephonyManager.NETWORK_TYPE_HSPA,
+                TelephonyManager.NETWORK_TYPE_EVDO_B,
+                TelephonyManager.NETWORK_TYPE_EHRPD,
+                TelephonyManager.NETWORK_TYPE_HSPAP -> "3G"
+                TelephonyManager.NETWORK_TYPE_LTE -> "4G"
+                else -> ""
             }
-        }catch (e:Exception){
-            e.printStackTrace()
+        } catch (error: Exception) {
+            LogUtils.debugException("Network type unavailable", error)
+            ""
         }
-        return result
     }
 
     private const val MAC_ADDRESS_KEY = "mac_address_key"
     @SuppressLint("MissingPermission")
     fun getMacAddress(context: Context): String {
         var macAddress = SpUtils.getString(context,MAC_ADDRESS_KEY)
-        LogUtils.e("macAddressNew = $macAddress")
         if (!macAddress.isNullOrBlank()){
             return macAddress
         }
@@ -180,7 +181,6 @@ object PhoneUtils {
      */
     private fun getAndroidId(context: Context):String{
         var androidId = SpUtils.getString(context,ANDROID_ID_KEY)
-        LogUtils.e("androidIdNew = $androidId")
         if (!androidId.isNullOrBlank()){
             return androidId
         }
@@ -201,14 +201,20 @@ object PhoneUtils {
      */
     fun getDeviceId(context: Context): String {
         var deviceID = SpUtils.getString(context,DEVICE_ID_KEY)
-        LogUtils.e("deviceIDNew = $deviceID")
         if (!deviceID.isNullOrBlank()){
             return deviceID
         }
         deviceID = try {
-            val tm =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                val tm =
                 context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-            tm.deviceId
+                tm.deviceId
+            } else {
+                ""
+            }
         } catch (e: Exception) {
             ""
         }

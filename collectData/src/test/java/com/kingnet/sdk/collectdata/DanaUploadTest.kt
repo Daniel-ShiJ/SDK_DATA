@@ -1,11 +1,14 @@
 package com.kingnet.sdk.collectdata
 
+import com.kingnet.sdk.common.SDKConfig
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import java.net.ConnectException
 import java.net.InetAddress
@@ -17,6 +20,19 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class DanaUploadTest {
+    private var wasDebug = false
+
+    @Before
+    fun disableAndroidDebugLog() {
+        wasDebug = SDKConfig.isDebug
+        SDKConfig.isDebug = false
+    }
+
+    @After
+    fun restoreAndroidDebugLog() {
+        SDKConfig.isDebug = wasDebug
+    }
+
     @Test
     fun readsBusinessCodeAndPreservesWireProtocol() = withServer { server ->
         server.enqueue(response(201, """{"code":0,"message":"accepted"}"""))
@@ -42,12 +58,46 @@ class DanaUploadTest {
     @Test
     fun emptyMalformedAndMissingCodeNeverProduceSuccessCode() = withServer { server ->
         listOf("", "{", """{code:0}""", """{"message":"missing"}""", """{"code":null}""",
-            """{"code":"0"}""", """{"code":0.5}""", """{"code":0} {}""").forEach { payload ->
+            """{"code":"not a code"}""", """{"code":0.5}""", """{"code":0} {}""").forEach { payload ->
             server.enqueue(response(200, payload))
             val result = upload(server)
             assertEquals(200, result.httpCode)
             assertNull(payload, result.code)
         }
+    }
+
+    @Test
+    fun parsesTheLiveScalarReceiptAndStringBusinessCodes() = withServer { server ->
+        val fixtures = mapOf(
+            "0" to 0,
+            "7" to 7,
+            """"0"""" to 0,
+            """"-3"""" to -3,
+            """{"code":"0"}""" to 0,
+            """{"code":"19","msg":"not accepted"}""" to 19
+        )
+        for ((body, expected) in fixtures) {
+            server.enqueue(response(200, body))
+            assertEquals(body, expected, upload(server).code)
+        }
+        server.enqueue(response(500, "0"))
+        assertEquals(0, upload(server).code)
+    }
+
+    @Test
+    fun debugBodyKeepsCodeAndRedactsCredentialsAndFreeFormData() {
+        val raw = """{"code":"0","message":"private","token":"secret","user_id":"123"}"""
+        val json = com.google.gson.JsonParser.parseString(raw).asJsonObject
+        val safe = safeResponseBody(raw, json, json, json.get("code"), 0)
+        assertEquals("""{"code":"0","message":"[redacted]","_other":"[redacted]"}""", safe)
+        assertEquals("0", safeResponseBody("0", com.google.gson.JsonParser.parseString("0"), null, null, 0))
+        assertEquals("<redacted 6 chars>", safeResponseBody("secret", null, null, null, null))
+    }
+
+    @Test
+    fun deviceReadFailureFallsBackWithoutAffectingOtherFields() {
+        assertEquals("", readDeviceAttribute("_nettype") { throw SecurityException() })
+        assertEquals("en", readDeviceAttribute("lang") { "en" })
     }
 
     @Test
