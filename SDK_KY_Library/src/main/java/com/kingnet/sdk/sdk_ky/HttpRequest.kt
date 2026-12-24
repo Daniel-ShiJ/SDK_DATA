@@ -4,6 +4,8 @@ import androidx.lifecycle.MutableLiveData
 import com.kingnet.sdk.common.utils.LogUtils
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
@@ -37,4 +39,10 @@ internal object HttpRequest {
             }
         }
     }
+}
+
+private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+internal fun launchReport(block: suspend () -> Unit) {
+    reportScope.launch { block() }
 }

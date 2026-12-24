@@ -11,6 +11,10 @@ import com.kingnet.sdk.common.SDKConfig
  * Description:初始化sdk
  */
 object KingNetSDK {
+    private val eventReporter = EventReporter({ CollectData.isInitialized }) { userId, eventName, params ->
+        PopEvent.uploadEvent(userId, eventName, params)
+    }
+
     /**
      * 初始化
      */
@@ -35,8 +39,18 @@ object KingNetSDK {
      * @param params 宿主事件属性，支持 JSON 字符串、数字、布尔值、对象、数组和 null。
      */
     fun popEvent(userId: String, eventName: String, params: Map<String, Any?> = emptyMap()) {
-        HttpRequest.request {
-            PopEvent.popEvent(userId, eventName, params, this)
-        }
+        eventReporter.submit(userId, eventName, params, callback = null)
+    }
+
+    /**
+     * 异步上传一次事件，完成后在 SDK 后台线程上回调一次。更新 UI 时请切换到主线程。
+     */
+    fun popEvent(
+        userId: String,
+        eventName: String,
+        params: Map<String, Any?> = emptyMap(),
+        callback: (ReportResult) -> Unit
+    ) {
+        eventReporter.submit(userId, eventName, params, callback)
     }
 }

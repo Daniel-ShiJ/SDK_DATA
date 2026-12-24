@@ -9,12 +9,9 @@ import com.kingnet.sdk.collectdata.utils.EncryptUtils
 import com.kingnet.sdk.collectdata.utils.xxtea.XXTEA
 import com.kingnet.sdk.common.utils.LogUtils
 import com.kingnet.sdk.common.utils.PhoneUtils
-import com.kingnet.sdk.network.ApiWrap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
@@ -26,7 +23,9 @@ object PopEvent {
     /**
      * 公共参数
      */
-    private val commonParams = JSONObject().apply {
+    private val commonParams by lazy { buildCommonParams() }
+
+    private fun buildCommonParams() = JSONObject().apply {
         CollectDataConfig.mContext?.apply {
             //token
             putOpt("app_key", DataMetaUtils.getToken())
@@ -66,28 +65,36 @@ object PopEvent {
      * 互斥锁在需要对 共享资源 进行独占访问 或 在并发环境中修改可变状态时 特别有用。它通过串行化对受保护资源的访问，有助于防止竞争条件并确保线程安全。
      */
     private val mutex = Mutex()
-    /**
-     * 上传事件
-     * @param eventName 事件名
-     * @param params 参数
-     */
+    private val danaUpload = DanaUpload()
+
+    @Suppress("UNUSED_PARAMETER")
     suspend fun popEvent(
         userId: String,
-        eventName: String, params: Map<String, Any?>, coroutineScope: CoroutineScope
+        eventName: String,
+        params: Map<String, Any?>,
+        coroutineScope: CoroutineScope
     ) {
-        mutex.withLock {// 用于获取锁。确保一次只有一个协程可以在任何给定时间执行临界区的代码。尝试获取锁的其他协程将被挂起，直到锁变为可用为止。
-            /*****************************临界区*****************************/
-            // 在这里访问共享资源
-            val topic = DataMetaUtils.getTopic()
-            val event = buildCollectDataBean(userId, eventName, params, topic)
-            // 请求创建前固定请求体和签名，OkHttp 重试时复用该请求。
-            val encryptedData = compressPostData(event.selfToJson())
-            val requestBody = encryptedData.toRequestBody("text/plain".toMediaTypeOrNull())
-            val authorization = EncryptUtils.getAuthorizationString(encryptedData, topic)
-            ApiWrap.getService(coroutineScope, IPopService::class.java, CollectDataConfig.baseUrl)
-                .upload(requestBody, authorization, topic = topic)
-            /*****************************临界区*****************************/
+        uploadEvent(userId, eventName, params)
+    }
+
+    suspend fun uploadEvent(
+        userId: String,
+        eventName: String,
+        params: Map<String, Any?>
+    ): EventResponse {
+        check(CollectData.isInitialized) { "SDK is not initialized" }
+        val baseUrl = CollectDataConfig.baseUrl
+        val topic = DataMetaUtils.getTopic()
+        val compress = CollectDataConfig.isCompress
+        val payload = mutex.withLock {
+            buildCollectDataBean(userId, eventName, params, topic).selfToJson()
         }
+        check(payload.isNotEmpty()) { "Event serialization failed" }
+        val encryptedData = compressPostData(payload, compress)
+        check(encryptedData.isNotEmpty()) { "Event encryption failed" }
+        val authorization = EncryptUtils.getAuthorizationString(encryptedData, topic)
+        val contentType = if (compress) "encryption/x-gzip" else "encryption/json"
+        return danaUpload.send(baseUrl, encryptedData, authorization, topic, contentType)
     }
 
     /**
@@ -118,18 +125,11 @@ object PopEvent {
     /**
      * 加密
      */
-    private fun compressPostData(source:String,isCompress: Boolean = CollectDataConfig.isCompress):String {
-        var result = ""
-        try {
-            if (isCompress) {
-                result = EncryptUtils.encodeData(source)
-            } else {
-                result = XXTEA.encryptToBase64String(source, DataMetaUtils.getToken())
-            }
-        } catch (e: Exception) {
-            LogUtils.e("${e.message}")
+    private fun compressPostData(source: String, isCompress: Boolean): String {
+        return if (isCompress) {
+            EncryptUtils.encodeData(source)
+        } else {
+            XXTEA.encryptToBase64String(source, DataMetaUtils.getToken())
         }
-        return result
     }
-
 }

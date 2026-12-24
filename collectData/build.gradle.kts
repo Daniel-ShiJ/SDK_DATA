@@ -30,5 +30,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:${Version.okHttp3Version}")
     api(project(":network"))
 }

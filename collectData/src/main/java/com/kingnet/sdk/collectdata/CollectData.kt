@@ -9,6 +9,9 @@ import com.kingnet.sdk.collectdata.utils.DataMetaUtils
  * Description:
  */
 object CollectData{
+    @Volatile
+    var isInitialized: Boolean = false
+        private set
     /**
      * 初始化
      */
@@ -20,6 +23,7 @@ object CollectData{
             DataMetaUtils.saveToken()
             DataMetaUtils.saveTopic()
             DataMetaUtils.saveProject()
+            isInitialized = true
         }
     }
 
